@@ -1,18 +1,39 @@
-use std::cmp::Ordering;
 use std::fs;
 
-fn distance<T: Into<Vec<u8>>>(prog: T) -> u32 {
-    let mut dist = 0;
-    let mut curr = b'r';
+fn distance<T: AsRef<[u8]>>(prog: T) -> u32 {
+    let mut freq = [0u32; 6];
+    for b in prog.as_ref() {
+        freq[index(b)] += 1;
+    }
 
-    for b in prog.into() {
-        dist += get_distance(curr, b);
-        curr = b;
+    let mut rem: u32 = freq.iter().sum();
+    let mut dist = 0;
+    let mut curr = 0;
+
+    while rem > 0 {
+        dist += 6 * freq[curr];
+        rem -= freq[curr];
+        freq[curr] = 0;
+
+        if rem == 0 {
+            break;
+        }
+
+        let next = (0..6)
+            .rev()
+            .map(|i| (curr + i) % 6)
+            .find(|&j| freq[j] > 0)
+            .expect("no solution");
+
+        dist += get_distance(curr, next);
+        freq[next] -= 1;
+        rem -= 1;
+        curr = next
     }
     dist
 }
 
-fn index(ch: u8) -> u32 {
+fn index(ch: &u8) -> usize {
     match ch {
         b'r' => 0,
         b'o' => 1,
@@ -24,15 +45,9 @@ fn index(ch: u8) -> u32 {
     }
 }
 
-fn get_distance(from: u8, to: u8) -> u32 {
-    let fidx = index(from);
-    let tidx = index(to);
-
-    match fidx.cmp(&tidx) {
-        Ordering::Equal => 6,
-        Ordering::Less => tidx - fidx,
-        Ordering::Greater => 6 - (fidx - tidx),
-    }
+fn get_distance(from: usize, to: usize) -> u32 {
+    let d = (to + 6 - from) % 6;
+    if d == 0 { 6 } else { d as u32 }
 }
 
 #[cfg(test)]
@@ -41,10 +56,10 @@ mod test {
 
     #[test]
     fn test_distance() {
-        assert_eq!(distance("obbvb"), 16);
-        assert_eq!(distance("roygbv"), 11);
-        assert_eq!(distance("vbgyor"), 30);
-        assert_eq!(distance("vvvvvv"), 35);
+        assert_eq!(distance("rybryb"), 32);
+        assert_eq!(distance("vrvbvg"), 33);
+        assert_eq!(distance("groovyyoyo"), 55);
+        assert_eq!(distance("roygbvroygbvroygbv"), 103);
     }
 }
 
