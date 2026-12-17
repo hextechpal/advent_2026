@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fmt::Formatter;
 use std::str::FromStr;
 use std::{fmt, fs};
@@ -112,7 +112,7 @@ impl Button {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Button, Generator};
+    use crate::{Button, Generator, ReachabilityChecker};
     use std::str::FromStr;
 
     #[test]
@@ -191,6 +191,21 @@ mod tests {
         let generator = Generator::new(3, buttons);
         assert_eq!(generator.generate_total(), 4268);
     }
+
+    #[test]
+    fn test_sum_reachable() {
+        let buttons = vec![
+            Button::Numeric(9),
+            Button::Multiply(9),
+            Button::Divide(2),
+            Button::Replace(1, 9),
+            Button::Octal,
+            Button::Bksp,
+        ];
+
+        let mut checker = ReachabilityChecker::new(buttons);
+        assert_eq!(checker.get_sum(), 35332647);
+    }
 }
 
 struct Generator {
@@ -249,6 +264,65 @@ fn gen_all(n: usize, k: usize) -> Vec<Vec<usize>> {
     all
 }
 
+
+struct ReachabilityChecker{
+    reachable: HashSet<i32>,
+    buttons: Vec<Button>,
+}
+
+impl ReachabilityChecker {
+    fn new(buttons: Vec<Button>) -> Self {
+        ReachabilityChecker{
+            reachable: HashSet::new(),
+            buttons,
+        }
+    }
+
+    fn get_sum(&mut self) -> i32 {
+        let mut sum = 0;
+        for i in 0..10000{
+            if self.reachable.contains(&i) || self.is_reachable(i){
+                sum += i;
+            }
+        }
+        sum
+    }
+
+    fn is_reachable(&mut self, target: i32) -> bool {
+        let mut visited = HashSet::new();
+        visited.insert(0);
+        let mut queue = VecDeque::new();
+        queue.push_back(0);
+
+        while queue.len() > 0 {
+            let current = queue.pop_front().unwrap();
+            if current == target {
+                self.reachable.insert(current);
+                return true;
+            }
+
+
+            for button in &self.buttons {
+                let next = button.press(current);
+
+                if next >= 10000{
+                    continue;
+                }
+
+                if visited.contains(&next) {
+                    continue;
+                }
+                self.reachable.insert(next);
+                visited.insert(next);
+                queue.push_back(next);
+            }
+        }
+        false
+    }
+}
+
+
+
 fn main() {
     let contents = fs::read_to_string("src/day5/input.txt").expect("Failed to read file");
     let mut buttons: Vec<Button> = vec![];
@@ -266,6 +340,6 @@ fn main() {
             }
         }
     }
-    let generator = Generator::new(3, buttons);
-    println!("{:?}", generator.generate_total());
+    let mut rc = ReachabilityChecker::new(buttons);
+    println!("{:?}", rc.get_sum());
 }
