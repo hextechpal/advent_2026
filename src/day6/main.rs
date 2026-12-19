@@ -59,6 +59,122 @@ impl Graph {
         corners.iter().next().unwrap().clone()
     }
 
+    // The light with ID 1 goes at coordinates 47,30.
+    // The light with ID 2 goes at coordinates 29,59.
+    // The light with ID 3 goes at coordinates 56,35.
+    //
+    fn find_2026(&self) -> (usize, usize) {
+        let corners = self
+            .adj
+            .iter()
+            .filter(|(_, v)| v.len() == 2)
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+
+        let c0 = corners[0];
+        let dist_c0 = self.distances(c0);
+
+        let side = corners
+            .iter()
+            .filter(|&&id| id != c0)
+            .map(|id| dist_c0[id])
+            .min()
+            .unwrap();
+
+        let adjacent: Vec<_> = corners
+            .iter()
+            .filter(|&&id| id != c0 && dist_c0[&id] == side)
+            .collect();
+
+        assert_eq!(adjacent.len(), 2);
+
+        let c1 = adjacent[0];
+        let c2 = adjacent[1];
+
+        let dist_c1 = self.distances(c1.clone());
+
+        // d0 = row + col
+        // d1 = N-1 - row + col
+        // d0 + d1 = N-1 + 2 col
+        // d0 -d1 = 1-N + 2 row
+        //
+        let grid_pos = |node: LightId| {
+            let col = (dist_c0[&node] + dist_c1[&node] - side) / 2;
+
+            let row = (dist_c0[&node] - dist_c1[&node] + side) / 2;
+            (row, col)
+        };
+
+        let known = [
+            (1, 47, 30),
+            (2, 29, 59),
+            (3, 56, 35)
+        ];
+
+        for swap in [false, true] {
+            for sx in [-1i64, 1] {
+                for sy in [-1i64, 1] {
+                    let transform = |node: LightId| {
+                        let (r, c) = grid_pos(node);
+                        let nx = sx * (r as i64);
+                        let ny = sy * (c as i64);
+
+                        if swap {
+                            return (ny, nx);
+                        }
+                        (nx, ny)
+                    };
+
+                    let (one_r, one_y) = transform(1);
+
+                    let dr = 47 - one_r;
+                    let dc = 30 - one_y;
+
+                    let matches = known.iter().all(|&(id, r, c)| {
+                        let (tx, ty) = transform(id);
+                        dr == r - tx && dc == c - ty
+                    });
+
+                    if matches {
+                        let (r, c) = transform(2026);
+
+                        return (
+                            (r + dr) as usize,
+                            (c + dc) as usize,
+                        );
+                    }
+                }
+            }
+        }
+        panic!("no solution")
+    }
+
+    fn distances(&self, start: LightId) -> HashMap<LightId, i64> {
+        let mut visited = HashSet::new();
+
+        let mut distances = HashMap::new();
+
+        let mut queue = VecDeque::new();
+        queue.push_back((start, 0));
+        visited.insert(start);
+
+        while !queue.is_empty() {
+            let q_len = queue.len();
+            for _i in 0..q_len {
+                let (curr, dist) = queue.pop_front().unwrap();
+                distances.insert(curr, dist);
+                let neighbours = self.adj.get(&curr).expect("missing node");
+                for neighbour in neighbours {
+                    if visited.contains(neighbour) {
+                        continue;
+                    }
+                    queue.push_back((*neighbour, dist + 1));
+                    visited.insert(*neighbour);
+                }
+            }
+        }
+        distances
+    }
 }
 
 #[cfg(test)]
@@ -104,12 +220,15 @@ fn main() {
                 }
 
                 let splits: Vec<_> = line.split("-").collect();
-                if splits.len() != 2{
+                if splits.len() != 2 {
                     panic!("bad split: {}", line);
                 }
 
                 let from = splits[0].parse::<usize>().unwrap();
-                let tos = splits[1].split(",").map(|v| v.parse::<usize>().unwrap()).collect::<Vec<_>>();
+                let tos = splits[1]
+                    .split(",")
+                    .map(|v| v.parse::<usize>().unwrap())
+                    .collect::<Vec<_>>();
                 graph.insert(from, tos);
             }
             Err(err) => {
@@ -118,5 +237,5 @@ fn main() {
         }
     }
 
-    println!("{:?}", graph.centroid());
+    println!("{:?}", graph.find_2026());
 }
